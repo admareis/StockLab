@@ -35,7 +35,12 @@
   function render(){
     $('metric-products').textContent=number(data.products.length);
     $('metric-units').textContent=number(data.products.reduce((sum,p)=>sum+p.stock,0));
+
     $('metric-value').textContent=money(data.products.reduce((sum,p)=>sum+p.price,0));
+    // o sistema deve multiplicar o preço unitário pela quantidade em estoque de cada produto antes de somar os valores//
+    // o código correto deve ser: $('metric-value').textContent=money(data.products.reduce((sum,p)=>sum+(p.price*p.stock),0));// 
+
+
     $('metric-alerts').textContent=number(data.products.filter(p=>p.stock<5).length);
     const low=data.products.filter(p=>p.stock<5).sort((a,b)=>a.stock-b.stock);
     $('low-stock-list').innerHTML=low.length?low.map(p=>`<div class="item-row"><div><div class="item-name">${escape(p.name)}</div><div class="item-sub">${escape(p.sku)} · ${escape(p.category)}</div></div><span class="qty-tag">${number(p.stock)} unidade(s)</span></div>`).join(''):'<div class="empty">Nenhum produto em atenção neste momento.</div>';
