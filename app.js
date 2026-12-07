@@ -321,7 +321,7 @@ const initialCategories = () => [
     // Esconde os botões de ações gerais na tela de perfil
     const heroActions = document.querySelector('.hero-actions');
     if (heroActions) {
-    heroActions.style.display ['perfil', 'categorias'].includes(name)
+    heroActions.style.display = ['perfil', 'categorias'].includes(name)
         ? 'none'
         : '';
     }
@@ -841,58 +841,167 @@ const initialCategories = () => [
     $('product-dialog').showModal();
   }
 
+// registro automatico de movimentações // 
 
-  function saveProduct(event) {
+    function registerAutomaticMovement(product, type, quantity, note) {
+    // Impede movimentações sem usuário conectado
+    if (!currentUser) 
+      return;
+    // Valida a quantidade
+    if (!Number.isInteger(quantity) || quantity <= 0) {
+        return;
+    }
+
+    // Registra a operação no histórico
+    data.movements.push({
+        id: Math.max(0,...data.movements.map(m => m.id))+ 1,
+        product: product.name,
+        type: type,
+        quantity: quantity,
+        note: note,
+        // Identificação do responsável
+        responsible: currentUser.name,
+        username: currentUser.username,
+        role: currentUser.role,
+        // Data e horário da operação
+        date: new Date().toISOString()
+    });
+}
+
+// cadastro e edição de produtos//
+
+    function saveProduct(event) {
     event.preventDefault();
     const id = Number($('product-id').value);
-    // Impede que funcionários cadastrem ou editem produtos //
+
+    // Impede que funcionários cadastrem ou editem produtos
     if (!can(id ? 'product:edit' : 'product:create')) {
-    return deny();
+      return deny();
     }
+
+    // Recupera os dados do formulário
+
     const name = $('input-name').value.trim(),
           sku = $('input-sku').value.trim(),
           category = $('input-category').value,
           price = Number($('input-price').value),
           stock = Number($('input-stock').value);
 
-    if (!name || !sku || !category || !Number.isFinite(price) || price < 0 || !Number.isInteger(stock) || stock < 0) {
+    // Validação dos campos
+      if (!name || !sku || !category || !Number.isFinite(price) || price < 0 || !Number.isInteger(stock) || stock < 0 ) {
       notify('Revise os campos do produto.');
       return;
     }
 
-    //validação da categoria do produto
+    // valida categoria// 
 
     const selectedCategory = data.categories.find(c => c.name === category);
-
-    const existingProduct = data.products.find(p => p.id === id);
+    const existingProduct = data.products.find(p => p.id === id );
 
     // Verifica se a categoria existe
+
     if (!selectedCategory) {
       notify('Selecione uma categoria válida.');
       return;
     }
-    // Permite manter uma categoria desativada somente quando ela já pertence ao produto
+
+    // Permite manter a categoria desativada original
     const keepingCategory = id && existingProduct && existingProduct.category === category;
+
     // Impede novas associações a categorias desativadas
     if (!isCategoryActive(selectedCategory) && !keepingCategory) {
-      notify('Esta categoria está desativada. Selecione uma categoria ativa.');
+      notify(
+        'Esta categoria está desativada. Selecione uma categoria ativa.'
+      );
       return;
     }
 
+    // edição de produto existente //
     if (id) {
-      const p = data.products.find(x => x.id === id);
-      if (p) { p.name = name; p.sku = sku; p.category = category; p.price = price; p.stock = stock; }
-    } else {
-      data.products.push({id: Math.max(0, ...data.products.map(p => p.id)) + 1, name, sku, category, price, stock, active: true});
+      const p = existingProduct;
+      if (!p) {
+        notify('Produto não encontrado.');
+        return;
+      }
+
+      // Guarda a quantidade anterior à edição
+      const previousStock = p.stock;
+
+      // Calcula a diferença entre o novo estoque e o estoque anterior//
+      const difference = stock - previousStock;
+
+      // Atualiza as informações do produto
+      p.name = name;
+      p.sku = sku;
+      p.category = category;
+      p.price = price;
+      p.stock = stock;
+
+      // Se o estoque aumentou, registra uma entrada//
+
+      if (difference > 0) {
+        registerAutomaticMovement(
+          p,
+          'entrada',
+          difference,
+          `Ajuste manual de estoque: ${previousStock} → ${stock} unidades.`
+        );
+      }
+
+      // Se o estoque diminuiu, registra uma saída
+      else if (difference < 0) {
+        registerAutomaticMovement(
+          p,
+          'saida',
+          Math.abs(difference),
+          `Ajuste manual de estoque: ${previousStock} → ${stock} unidades.`
+        );
+      }
+
+      // Se a quantidade permaneceu igual, nenhuma movimentação será registrada.
+    }
+      // cadastro de novo produto // 
+      else {
+      const newProduct = {
+        id: Math.max(0,...data.products.map(p => p.id)) + 1,
+        name,
+        sku,
+        category,
+        price,
+        stock,
+        active: true
+      };
+
+      // Adiciona o produto ao catálogo
+      data.products.push(newProduct);
+
+      // Registra a quantidade inicial como entrada
+      if (stock > 0) {
+        registerAutomaticMovement(
+          newProduct,
+          'entrada',
+          stock,
+          'Estoque inicial no cadastro do produto.'
+        );
+      }
     }
 
+   // salvamento e atualização do sistema // 
+
+  // Salva o produto e a movimentação no localStorage
     persist();
+    // Atualiza o dashboard, produtos, categorias e movimentações
     render();
+    // Fecha o formulário
     $('product-dialog').close();
-    notify(id 
-      ? 'Produto atualizado.' 
-      : 'Produto cadastrado.');
+    // Exibe a mensagem de confirmação
+    notify(
+      id
+        ? 'Produto atualizado.'
+        : 'Produto cadastrado.'
+    );
   }
+
 
   // implantação e correção do botão de ativação/desativação do produto, sempre pedindo confirmação antes // 
   function toggleProduct(id) {
@@ -1366,5 +1475,4 @@ if (isLogged()) {
 } else {
   render();
 }
-  render();
 })();
